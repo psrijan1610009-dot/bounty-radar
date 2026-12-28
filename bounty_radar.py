@@ -44,6 +44,48 @@ BLOCKLIST = {
 }
 
 
+def build_query(src: str, strict: bool, since: str, max_comments: int) -> str:
+    query = f"{src} is:issue is:open created:>={since}"
+    if strict:
+        query += f" no:assignee comments:<={max_comments}"
+    return query
+
+
+def extract_owner(repository_url: str) -> str:
+    parts = repository_url.rstrip("/").split("/")
+    if len(parts) < 2:
+        return ""
+    return parts[-2].lower()
+
+
+def filter_items(items: list[dict], blocklist: set[str]) -> list[dict]:
+    normalized = {owner.lower() for owner in blocklist}
+    return [it for it in items if extract_owner(it.get("repository_url", "")) not in normalized]
+
+
+def select_sources(filters: list[str] | None) -> dict[str, tuple[str, bool]]:
+    if not filters:
+        return dict(SOURCES)
+    needles = [f.lower() for f in filters]
+    return {
+        name: cfg
+        for name, cfg in SOURCES.items()
+        if any(needle in name.lower() for needle in needles)
+    }
+
+
+def format_issue_record(source: str, item: dict) -> dict:
+    return {
+        "source": source,
+        "title": item["title"],
+        "url": item["html_url"],
+        "owner": extract_owner(item.get("repository_url", "")),
+        "comments": item["comments"],
+        "created_at": item["created_at"][:10],
+        "labels": [label["name"] for label in item.get("labels", [])],
+    }
+
+
 def search(query: str, token: str | None) -> list[dict]:
     url = f"{API}?{urllib.parse.urlencode({'q': query, 'sort': 'created', 'order': 'desc', 'per_page': 30})}"
     req = urllib.request.Request(url, headers={
@@ -55,42 +97,68 @@ def search(query: str, token: str | None) -> list[dict]:
         return json.load(resp).get("items", [])
 
 
-def main() -> int:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--days", type=int, default=14, help="only issues created in the last N days")
     ap.add_argument("--max-comments", type=int, default=8, help="skip crowded issues")
-    args = ap.parse_args()
+    ap.add_argument(
+        "--source",
+        action="append",
+        help="only query sources matching this substring (case-insensitive, repeatable)",
+    )
+    ap.add_argument(
+        "--exclude-owner",
+        action="append",
+        default=[],
+        help="extra GitHub owner/org to ignore (case-insensitive, repeatable)",
+    )
+    ap.add_argument("--json", action="store_true", help="print results as JSON")
+    args = ap.parse_args(argv)
+    if args.days < 1:
+        ap.error("--days must be at least 1")
+    if args.max_comments < 0:
+        ap.error("--max-comments cannot be negative")
+    return args
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    selected = select_sources(args.source)
+    if not selected:
+        available = ", ".join(SOURCES)
+        print(f"No sources matched {args.source}. Available: {available}", file=sys.stderr)
+        return 2
 
     token = os.environ.get("GITHUB_TOKEN")
     since = (dt.date.today() - dt.timedelta(days=args.days)).isoformat()
+    blocklist = BLOCKLIST | {owner.lower() for owner in args.exclude_owner}
     found = 0
+    json_results: list[dict] = []
 
-    for name, (src, strict) in SOURCES.items():
-        query = f"{src} is:issue is:open created:>={since}"
-        if strict:
-            query += f" no:assignee comments:<={args.max_comments}"
+    for name, (src, strict) in selected.items():
+        query = build_query(src, strict, since, args.max_comments)
         try:
             items = search(query, token)
         except Exception as exc:  # network / rate-limit errors
             print(f"\n[{name}] error: {exc}", file=sys.stderr)
             continue
 
-        rows = []
-        for it in items:
-            owner = it["repository_url"].rsplit("/", 2)[-2].lower()
-            if owner in BLOCKLIST:
-                continue
-            rows.append(it)
-
-        print(f"\n=== {name} ({len(rows)}) ===")
-        for it in rows:
-            labels = ", ".join(l["name"] for l in it.get("labels", []))
-            print(f"- [{it['comments']} comments | {it['created_at'][:10]}] {it['title']}")
-            print(f"  {it['html_url']}" + (f"\n  labels: {labels}" if labels else ""))
+        rows = filter_items(items, blocklist)
+        if args.json:
+            json_results.extend(format_issue_record(name, it) for it in rows)
+        else:
+            print(f"\n=== {name} ({len(rows)}) ===")
+            for it in rows:
+                labels = ", ".join(l["name"] for l in it.get("labels", []))
+                print(f"- [{it['comments']} comments | {it['created_at'][:10]}] {it['title']}")
+                print(f"  {it['html_url']}" + (f"\n  labels: {labels}" if labels else ""))
         found += len(rows)
 
-    print(f"\nTotal candidates: {found}")
-    print("Before working on one: check for linked open PRs and read the repo's contribution/bounty rules.")
+    if args.json:
+        print(json.dumps(json_results, indent=2))
+    else:
+        print(f"\nTotal candidates: {found}")
+        print("Before working on one: check for linked open PRs and read the repo's contribution/bounty rules.")
     return 0
 
 
