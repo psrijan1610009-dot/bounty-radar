@@ -1,39 +1,45 @@
-# Bounty Radar
+# bounty-radar
 
-**CLI tool to discover fresh, low-competition paid GitHub bounty issues**
+A small Python script I wrote to find open GitHub bounty issues without digging through spammy repos.
 
-`bounty_radar.py` queries the GitHub Search API using only the Python standard library, targets sources with verified payout histories, and filters out spam/honeypot organizations.
+It uses only the Python standard library and searches the GitHub Issues API across three sources that have a track record of actually paying:
+- **Algora** (`commenter:algora-pbc[bot]`)
+- **Expensify** (`repo:Expensify/App`, `Help Wanted` label — proposal-based)
+- **tscircuit** (`org:tscircuit`, bounty label)
 
-## Tracked Sources
-
-- **Algora (`algora-pbc[bot]`)** — Filtered to unassigned, low-comment open issues.
-- **Expensify (`Expensify/App`, `Help Wanted`)** — Proposal-based \$250 bounties (shown regardless of internal reviewer assignment).
-- **tscircuit (`org:tscircuit`, `💎 Bounty`)** — Filtered to unassigned, low-comment open issues.
-
-Includes a built-in blocklist of known unescrowed/spam bounty orgs.
+A small hardcoded blocklist skips orgs I've seen posting unescrowed or spammy bounty issues.
 
 ## Usage
 
 ```bash
-# Defaults: issues created in the last 14 days, <= 8 comments
+# Last 14 days, up to 8 comments (default)
 python bounty_radar.py
 
-# Custom window & competition filter
-python bounty_radar.py --days 7 --max-comments 5
+# Tighter filter on a single source
+python bounty_radar.py --days 7 --max-comments 5 --source algora
+
+# Extra org to ignore and JSON output for scripting
+python bounty_radar.py --exclude-owner some-org --json
 ```
 
-### Higher Rate Limit (Optional)
-
-Set `GITHUB_TOKEN` (for example, from `gh auth token`) to raise the GitHub Search API rate limit from 10 to 30 requests/minute:
+If you hit GitHub's unauthenticated search rate limit (10 req/min), set `GITHUB_TOKEN`:
 
 ```powershell
 $env:GITHUB_TOKEN = gh auth token
-python bounty_radar.py --days 14 --max-comments 8
+python bounty_radar.py
 ```
 
-## Requirements
+## Tests
 
-- Python 3.10+ (zero external packages)
+```bash
+python -m unittest discover -s tests -v
+```
+
+## Known limitations
+
+- Only checks the first 30 results per source (no pagination yet).
+- Does not detect linked open PRs automatically — check an issue before starting work.
+- Requires Python 3.10+.
 
 ## License
 
