@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Bounty Radar — Live Dashboard</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --panel: #171a23;
+      --panel-hover: #1e2230;
+      --border: #262b3b;
+      --text: #e6e9f2;
+      --muted: #8b93a7;
+      --accent: #6ea8fe;
+      --green: #4ade80;
+      --amber: #fbbf24;
+      --red: #f87171;
+      --chip: #222738;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 24px 20px 48px; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    h1 { margin: 0; font-size: 1.5rem; letter-spacing: -0.02em; }
+    .subtitle { color: var(--muted); font-size: 0.9rem; margin-top: 2px; }
+    .controls {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      align-items: end;
+      margin-bottom: 16px;
+    }
+    label { display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 4px; }
+    input, select, button {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+    button.primary {
+      background: #2563eb;
+      border-color: #2563eb;
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.primary:hover { background: #1d4ed8; }
+    button.primary:disabled { opacity: 0.6; cursor: wait; }
+    .pills { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .pill {
+      width: auto;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 0.82rem;
+    }
+    .pill.active { background: #1e3a8a; border-color: #3b82f6; color: #dbeafe; }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .stat {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .stat .label { font-size: 0.75rem; color: var(--muted); }
+    .stat .value { font-size: 1.4rem; font-weight: 700; margin-top: 2px; }
+    .note {
+      font-size: 0.8rem;
+      color: var(--amber);
+      background: rgba(251, 191, 36, 0.08);
+      border: 1px solid rgba(251, 191, 36, 0.25);
+      border-radius: 8px;
+      padding: 8px 12px;
+      margin-bottom: 14px;
+    }
+    .error {
+      font-size: 0.82rem;
+      color: var(--red);
+      background: rgba(248, 113, 113, 0.08);
+      border: 1px solid rgba(248, 113, 113, 0.3);
+      border-radius: 8px;
+      padding: 8px 12px;
+      margin-bottom: 12px;
+    }
+    .list { display: grid; gap: 10px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+    .card:hover { background: var(--panel-hover); border-color: #36405c; }
+    .card-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .source-badge {
+      font-size: 0.74rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(110, 168, 254, 0.14);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .meta { font-size: 0.8rem; color: var(--muted); }
+    .card a.title {
+      color: var(--text);
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 1rem;
+    }
+    .card a.title:hover { color: var(--accent); text-decoration: underline; }
+    .labels { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .chip {
+      font-size: 0.73rem;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: var(--chip);
+      color: #c5cbe0;
+    }
+    .empty {
+      text-align: center;
+      color: var(--muted);
+      padding: 36px 16px;
+      background: var(--panel);
+      border: 1px dashed var(--border);
+      border-radius: 12px;
+    }
+    .badge-ok { color: var(--green); font-weight: 600; font-size: 0.82rem; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Bounty Radar</h1>
+        <div class="subtitle">Local live dashboard · zero dependencies · UTC-aligned search · filters out locked &amp; rewarded issues</div>
+      </div>
+      <div id="status" class="badge-ok">Ready</div>
+    </header>
+
+    <div class="controls">
+      <div>
+        <label for="days">Window (days)</label>
+        <select id="days">
+          <option value="7">Last 7 days</option>
+          <option value="14">Last 14 days</option>
+          <option value="30" selected>Last 30 days</option>
+          <option value="90">Last 90 days</option>
+        </select>
+      </div>
+      <div>
+        <label for="maxComments">Max comments (strict sources)</label>
+        <input id="maxComments" type="number" min="0" max="500" value="15" />
+      </div>
+      <div>
+        <label for="exclude">Extra exclude org</label>
+        <input id="exclude" type="text" placeholder="e.g. some-org" />
+      </div>
+      <div>
+        <label for="search">Search results</label>
+        <input id="search" type="text" placeholder="Filter titles or labels..." />
+      </div>
+      <div>
+        <button id="refresh" class="primary">Refresh Live</button>
+      </div>
+    </div>
+
+    <div class="pills" id="sourcePills">
+      <button class="pill active" data-source="">All sources</button>
+      <button class="pill" data-source="algora">Algora</button>
+      <button class="pill" data-source="expensify">Expensify $250</button>
+      <button class="pill" data-source="tscircuit">tscircuit</button>
+      <button class="pill" data-source="tenstorrent">Tenstorrent</button>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="label">Total Candidates</div><div class="value" id="statTotal">—</div></div>
+      <div class="stat"><div class="label">Algora</div><div class="value" id="statAlgora">—</div></div>
+      <div class="stat"><div class="label">Expensify $250</div><div class="value" id="statExpensify">—</div></div>
+      <div class="stat"><div class="label">tscircuit</div><div class="value" id="statTscircuit">—</div></div>
+      <div class="stat"><div class="label">Tenstorrent</div><div class="value" id="statTenstorrent">—</div></div>
+    </div>
+
+    <div class="note">
+      Note: Expensify $250 is proposal-based, so the assignee and max-comments filters are skipped for that source. Always check for linked open PRs before starting work.
+    </div>
+    <div id="errors"></div>
+    <div id="list" class="list">
+      <div class="empty">Loading live GitHub bounty data…</div>
+    </div>
+  </div>
+
+  <script>
+    let allItems = [];
+    let activeSource = "";
+
+    const els = {
+      days: document.getElementById("days"),
+      maxComments: document.getElementById("maxComments"),
+      exclude: document.getElementById("exclude"),
+      search: document.getElementById("search"),
+      refresh: document.getElementById("refresh"),
+      status: document.getElementById("status"),
+      errors: document.getElementById("errors"),
+      list: document.getElementById("list"),
+      statTotal: document.getElementById("statTotal"),
+      statAlgora: document.getElementById("statAlgora"),
+      statExpensify: document.getElementById("statExpensify"),
+      statTscircuit: document.getElementById("statTscircuit"),
+      statTenstorrent: document.getElementById("statTenstorrent"),
+    };
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    function render() {
+      const q = els.search.value.trim().toLowerCase();
+      const filtered = allItems.filter(it => {
+        if (!q) return true;
+        const hay = `${it.title} ${it.owner} ${it.source} ${(it.labels || []).join(" ")}`.toLowerCase();
+        return hay.includes(q);
+      });
+
+      if (!filtered.length) {
+        els.list.innerHTML = `<div class="empty">No matching bounty issues for the current filters.</div>`;
+        return;
+      }
+
+      els.list.innerHTML = filtered.map(it => {
+        const labels = (it.labels || []).map(l => `<span class="chip">${escapeHtml(l)}</span>`).join("");
+        const note = it.strict ? "" : " · proposal-based";
+        return `
+          <div class="card">
+            <div class="card-top">
+              <span class="source-badge">${escapeHtml(it.source)}</span>
+              <span class="meta">${it.comments} comments · ${escapeHtml(it.created_at)} · ${escapeHtml(it.owner)}${note}</span>
+            </div>
+            <a class="title" href="${escapeHtml(it.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(it.title)}</a>
+            ${labels ? `<div class="labels">${labels}</div>` : ""}
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function load() {
+      els.refresh.disabled = true;
+      els.status.textContent = "Fetching live from GitHub…";
+      els.errors.innerHTML = "";
+
+      const params = new URLSearchParams({
+        days: els.days.value,
+        max_comments: els.maxComments.value || "15",
+      });
+      if (activeSource) params.set("source", activeSource);
+      if (els.exclude.value.trim()) params.set("exclude", els.exclude.value.trim());
+
+      try {
+        const res = await fetch(`/api/bounties?${params.toString()}`);
+        const data = await res.json();
+        allItems = data.items || [];
+        els.statTotal.textContent = data.total ?? 0;
+        const counts = data.source_counts || {};
+        els.statAlgora.textContent = counts["Algora (verified bot)"] ?? 0;
+        els.statExpensify.textContent = counts["Expensify $250 (proposal-based)"] ?? 0;
+        els.statTscircuit.textContent = counts["tscircuit"] ?? 0;
+        els.statTenstorrent.textContent = counts["Tenstorrent (AI/hardware)"] ?? 0;
+
+        if (data.errors && data.errors.length) {
+          els.errors.innerHTML = data.errors.map(e =>
+            `<div class="error"><strong>${escapeHtml(e.source)}:</strong> ${escapeHtml(e.error)}</div>`
+          ).join("");
+        }
+        els.status.textContent = `Updated · since ${data.since} (UTC)`;
+        render();
+      } catch (err) {
+        els.status.textContent = "Error";
+        els.errors.innerHTML = `<div class="error">${escapeHtml(err.message || err)}</div>`;
+      } finally {
+        els.refresh.disabled = false;
+      }
+    }
+
+    document.querySelectorAll(".pill").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".pill").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeSource = btn.dataset.source;
+        load();
+      });
+    });
+
+    els.refresh.addEventListener("click", load);
+    els.days.addEventListener("change", load);
+    els.search.addEventListener("input", render);
+    load();
+  </script>
+</body>
+</html>
