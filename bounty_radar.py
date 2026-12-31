@@ -32,6 +32,7 @@ SOURCES = {
     "Algora (verified bot)": ("commenter:algora-pbc[bot]", True),
     "Expensify $250 (proposal-based)": ('repo:Expensify/App label:"Help Wanted"', False),
     "tscircuit": ('org:tscircuit label:"\U0001F48E Bounty"', True),
+    "Tenstorrent (AI/hardware)": ("org:tenstorrent label:bounty", False),
 }
 
 # Orgs seen posting fake/unescrowed "bounties" or AI-bait issues.
@@ -44,10 +45,18 @@ BLOCKLIST = {
 }
 
 
-def build_query(src: str, strict: bool, since: str, max_comments: int) -> str:
-    query = f"{src} is:issue is:open created:>={since}"
+def build_query(
+    src: str,
+    strict: bool,
+    since: str,
+    max_comments: int,
+    blocklist: set[str] | None = None,
+) -> str:
+    query = f"{src} is:issue is:open is:unlocked created:>={since}"
     if strict:
         query += f" no:assignee comments:<={max_comments}"
+    for owner in sorted({o.lower() for o in (blocklist or set()) if o.strip()}):
+        query += f" -org:{owner}"
     return query
 
 
@@ -58,9 +67,23 @@ def extract_owner(repository_url: str) -> str:
     return parts[-2].lower()
 
 
+def is_rewarded_or_locked(item: dict) -> bool:
+    if item.get("locked", False):
+        return True
+    for label in item.get("labels", []):
+        name = label.get("name", "").lower()
+        if "rewarded" in name or name == "paid":
+            return True
+    return False
+
+
 def filter_items(items: list[dict], blocklist: set[str]) -> list[dict]:
     normalized = {owner.lower() for owner in blocklist}
-    return [it for it in items if extract_owner(it.get("repository_url", "")) not in normalized]
+    return [
+        it for it in items
+        if extract_owner(it.get("repository_url", "")) not in normalized
+        and not is_rewarded_or_locked(it)
+    ]
 
 
 def select_sources(filters: list[str] | None) -> dict[str, tuple[str, bool]]:
@@ -130,13 +153,13 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     token = os.environ.get("GITHUB_TOKEN")
-    since = (dt.date.today() - dt.timedelta(days=args.days)).isoformat()
+    since = (dt.datetime.now(dt.timezone.utc).date() - dt.timedelta(days=args.days)).isoformat()
     blocklist = BLOCKLIST | {owner.lower() for owner in args.exclude_owner}
     found = 0
     json_results: list[dict] = []
 
     for name, (src, strict) in selected.items():
-        query = build_query(src, strict, since, args.max_comments)
+        query = build_query(src, strict, since, args.max_comments, blocklist)
         try:
             items = search(query, token)
         except Exception as exc:  # network / rate-limit errors
@@ -147,7 +170,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.json:
             json_results.extend(format_issue_record(name, it) for it in rows)
         else:
-            print(f"\n=== {name} ({len(rows)}) ===")
+            mode = "" if strict else " [comment/assignee filter skipped]"
+            print(f"\n=== {name} ({len(rows)}){mode} ===")
             for it in rows:
                 labels = ", ".join(l["name"] for l in it.get("labels", []))
                 print(f"- [{it['comments']} comments | {it['created_at'][:10]}] {it['title']}")

@@ -29,17 +29,17 @@ SAMPLE_ITEMS = [
 
 class TestBountyRadarHelpers(unittest.TestCase):
     def test_build_query_strict(self):
-        q = bounty_radar.build_query("commenter:algora-pbc[bot]", True, "2026-12-15", 5)
+        q = bounty_radar.build_query("commenter:algora-pbc[bot]", True, "2026-12-15", 5, {"UnsafeLabs"})
         self.assertEqual(
             q,
-            "commenter:algora-pbc[bot] is:issue is:open created:>=2026-12-15 no:assignee comments:<=5",
+            "commenter:algora-pbc[bot] is:issue is:open is:unlocked created:>=2026-12-15 no:assignee comments:<=5 -org:unsafelabs",
         )
 
     def test_build_query_non_strict(self):
         q = bounty_radar.build_query('repo:Expensify/App label:"Help Wanted"', False, "2026-12-15", 5)
         self.assertEqual(
             q,
-            'repo:Expensify/App label:"Help Wanted" is:issue is:open created:>=2026-12-15',
+            'repo:Expensify/App label:"Help Wanted" is:issue is:open is:unlocked created:>=2026-12-15',
         )
 
     def test_extract_owner(self):
@@ -47,8 +47,28 @@ class TestBountyRadarHelpers(unittest.TestCase):
         self.assertEqual(bounty_radar.extract_owner("https://api.github.com/repos/Foo/Bar/"), "foo")
         self.assertEqual(bounty_radar.extract_owner("invalid"), "")
 
-    def test_filter_items_case_insensitive_blocklist(self):
-        filtered = bounty_radar.filter_items(SAMPLE_ITEMS, {"unsafelabs"})
+    def test_filter_items_case_insensitive_blocklist_and_rewarded_or_locked(self):
+        extra = [
+            {
+                "title": "Locked issue",
+                "html_url": "https://github.com/acme/tool/issues/99",
+                "repository_url": "https://api.github.com/repos/acme/tool",
+                "comments": 0,
+                "created_at": "2026-12-22T10:00:00Z",
+                "locked": True,
+                "labels": [],
+            },
+            {
+                "title": "Already rewarded",
+                "html_url": "https://github.com/acme/tool/issues/100",
+                "repository_url": "https://api.github.com/repos/acme/tool",
+                "comments": 1,
+                "created_at": "2026-12-22T10:00:00Z",
+                "locked": False,
+                "labels": [{"name": "💰 Rewarded"}],
+            },
+        ]
+        filtered = bounty_radar.filter_items(SAMPLE_ITEMS + extra, {"unsafelabs"})
         self.assertEqual(len(filtered), 1)
         self.assertEqual(filtered[0]["title"], "Fix CLI flag parsing")
 
